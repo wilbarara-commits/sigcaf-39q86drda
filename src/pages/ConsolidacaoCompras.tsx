@@ -3,6 +3,7 @@ import { useApp } from '@/context/app-context'
 import { CartaoComprarDialog } from '@/components/CartaoComprarDialog'
 import PedidosCompraSection from '@/components/PedidosCompraSection'
 import { compraDistribuicaoService, normalizarDataISO } from '@/services/compraDistribuicao'
+import { DEFAULT_MINIMO_DE_COMPRA } from '@/lib/types'
 import type { CompraDistribuicaoRecord } from '@/lib/types'
 import {
   Select,
@@ -490,6 +491,10 @@ export default function ConsolidacaoCompras() {
           produtoNome={produtoCartao.nome}
           unidade={produtoCartao.unidade}
           quantidadeTotal={produtoCartao.total}
+          minimoDeCompra={
+            products.find((p) => p.id === produtoCartao.produtoId)?.minimoDeCompra ??
+            DEFAULT_MINIMO_DE_COMPRA
+          }
           cicloId={activeCiclo?.id || ''}
           dataEntrega={dataEntregaSel}
           chamadaId={chamadaSel}

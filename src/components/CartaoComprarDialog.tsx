@@ -30,6 +30,7 @@ import {
   PERCENTUAL_MAXIMO_PADRAO,
 } from '@/services/compraDistribuicao'
 import type { CompraDistribuicaoRecord, FornecedorProdutoRecord } from '@/lib/types'
+import { DEFAULT_MINIMO_DE_COMPRA } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 /**
@@ -74,6 +75,9 @@ interface CartaoComprarDialogProps {
   produtoNome: string
   unidade: string
   quantidadeTotal: number
+  /** Mínimo de compra por produto (cadastro /produtos, default 1). A quantidade
+      base do cartão é arredondada PARA CIMA ao múltiplo deste mínimo (0.0.319). */
+  minimoDeCompra?: number
   cicloId: string
   dataEntrega: string
   chamadaId: string
@@ -121,6 +125,19 @@ function derivarPercentualDaQuantidade(qtd: number, quantidadeTotal: number): nu
   return Math.round((qtd / quantidadeTotal) * 10000) / 100
 }
 
+/**
+ * Quantidade a COMPRAR (0.0.319): o total pedido é arredondado PARA CIMA ao
+ * próximo múltiplo do mínimo de compra do produto (ex.: 975 kg com mínimo 20
+ * → 980; já múltiplo exato fica como está). Mínimo ≤ 1 (default) não altera
+ * nada — arredonda para o inteiro, como antes.
+ */
+function arredondarAteMultiploMinimo(quantidadeTotal: number, minimoDeCompra: number): number {
+  if (!Number.isFinite(quantidadeTotal) || quantidadeTotal <= 0) return 0
+  const minimo = Number(minimoDeCompra)
+  if (!Number.isFinite(minimo) || minimo <= 1) return Math.round(quantidadeTotal)
+  return Math.ceil(quantidadeTotal / minimo) * minimo
+}
+
 /** KG INTEIROS: arredonda para o inteiro mais próximo (mesma conta das linhas). */
 function calcularQuantidadeKg(percentualStr: string | undefined, quantidadeTotal: number): number {
   const p = parsePercent(percentualStr || '')
@@ -146,6 +163,7 @@ export function CartaoComprarDialog({
   produtoNome,
   unidade,
   quantidadeTotal,
+  minimoDeCompra = DEFAULT_MINIMO_DE_COMPRA,
   cicloId,
   dataEntrega,
   chamadaId,
@@ -170,6 +188,15 @@ export function CartaoComprarDialog({
   const [salvando, setSalvando] = useState(false)
   const [recarregando, setRecarregando] = useState(false)
   const carregouRef = useRef(false)
+
+  // Quantidade a COMPRAR (0.0.319): o total pedido arredondado PARA CIMA ao
+  // próximo múltiplo do mínimo de compra do produto (975 com mín. 20 → 980;
+  // múltiplo exato fica como está; mín. 1 = default, não altera nada). É a
+  // quantidade BASE da distribuição: todos os kg do cartão derivam dela.
+  const quantidadeBase = useMemo(
+    () => arredondarAteMultiploMinimo(quantidadeTotal, minimoDeCompra),
+    [quantidadeTotal, minimoDeCompra],
+  )
 
   const carregar = useCallback(async () => {
     if (!produtoId || !cicloId) return
@@ -199,11 +226,14 @@ export function CartaoComprarDialog({
       for (const d of dists) {
         if (typeof d.percentual === 'number' && d.percentual > 0) {
           percs[d.fornecedor_id] = formatPercent(d.percentual)
-        } else if (quantidadeTotal > 0 && d.quantidade > 0) {
-          percs[d.fornecedor_id] = String(Math.round((d.quantidade / quantidadeTotal) * 100))
+        } else if (quantidadeBase > 0 && d.quantidade > 0) {
+          percs[d.fornecedor_id] = String(Math.round((d.quantidade / quantidadeBase) * 100))
         }
       }
       setPercentuais(percs)
+      // Linha legada sem percentual: derivado da QUANTIDADE gravada — a base do
+      // cartão é a quantidade ARREDONDADA (0.0.319), então o percentual da linha
+      // é qtd ÷ QUANTIDADE A COMPRAR × 100 (e o kg recalculado bate exato).
       // Quantidades em kg por fornecedor — fonte da verdade no modo
       // "Por quantidade": reabrir a compra carrega os kg digitados.
       const qtds: Record<string, string> = {}
@@ -222,7 +252,7 @@ export function CartaoComprarDialog({
     return () => {
       vivo = false
     }
-  }, [produtoId, cicloId, quantidadeTotal, toast])
+  }, [produtoId, cicloId, quantidadeBase, toast])
 
   // Carga do cartão: vínculos fornecedor↔produto + linhas salvas + percentual
   // máximo salvo (por ciclo+produto, padrão 125%). Abre com a COMPRA JÁ GRAVADA
@@ -284,18 +314,19 @@ export function CartaoComprarDialog({
   // efetivamente distribuídos aos fornecedores selecionados, derivados do
   // PERCENTUAL de cada linha (fonte da verdade no cartão — 0.0.312; editar kg
   // atualiza o percentual da linha em tempo real, então a conta continua certa
-  // no modo "Por quantidade"). O % Comprado é Total Comprado ÷ Total Pedido × 100.
+  // no modo "Por quantidade"). O % Comprado é Total Comprado ÷ Total a Comprar
+  // × 100 — a base é a quantidade ARREDONDADA ao mínimo de compra (0.0.319).
   const calcularQuantidade = useCallback(
     (fornecedorId: string): number =>
-      calcularQuantidadeKg(percentuais[fornecedorId], quantidadeTotal),
-    [percentuais, quantidadeTotal],
+      calcularQuantidadeKg(percentuais[fornecedorId], quantidadeBase),
+    [percentuais, quantidadeBase],
   )
 
   const totalCompradoAtual = useMemo(
     () => [...selecionados].reduce((soma, id) => soma + calcularQuantidade(id), 0),
     [selecionados, calcularQuantidade],
   )
-  const pctCompradoAtual = quantidadeTotal > 0 ? (totalCompradoAtual / quantidadeTotal) * 100 : 0
+  const pctCompradoAtual = quantidadeBase > 0 ? (totalCompradoAtual / quantidadeBase) * 100 : 0
 
   // Soma acima do máximo = AVISO (não bloqueia): salvar continua permitido.
   const acimaDoMaximo = totalPercentual > maxPercentual
@@ -315,17 +346,17 @@ export function CartaoComprarDialog({
   const handlePercentualChange = (fornecedorId: string, raw: string) => {
     setPercentuais((prev) => ({ ...prev, [fornecedorId]: raw }))
     const p = parsePercent(raw)
-    const kg = p !== null && p > 0 ? calcularQuantidadeKg(raw, quantidadeTotal) : 0
+    const kg = p !== null && p > 0 ? calcularQuantidadeKg(raw, quantidadeBase) : 0
     setQuantidades((prev) => ({ ...prev, [fornecedorId]: formatQty(kg) }))
   }
 
   // Modo QUANTIDADE: editar KG atualiza o campo de % da mesma linha em tempo
-  // real (qtd ÷ Total Pedido × 100) — e o % é o que é gravado, então as duas
-  // visões continuam casadas ao reabrir a compra.
+  // real (qtd ÷ Total a Comprar × 100, base arredondada — 0.0.319) — e o % é o
+  // que é gravado, então as duas visões continuam casadas ao reabrir a compra.
   const handleQuantidadeChange = (fornecedorId: string, raw: string) => {
     setQuantidades((prev) => ({ ...prev, [fornecedorId]: raw }))
     const kg = parseQtdKg(raw)
-    const perc = kg > 0 ? formatPercent(derivarPercentualDaQuantidade(kg, quantidadeTotal)) : ''
+    const perc = kg > 0 ? formatPercent(derivarPercentualDaQuantidade(kg, quantidadeBase)) : ''
     setPercentuais((prev) => ({ ...prev, [fornecedorId]: perc }))
   }
 
@@ -341,7 +372,7 @@ export function CartaoComprarDialog({
     const nextQ: Record<string, string> = {}
     ;[...selecionados].forEach((id, i) => {
       nextP[id] = String(partes[i])
-      nextQ[id] = formatQty(calcularQuantidadeKg(nextP[id], quantidadeTotal))
+      nextQ[id] = formatQty(calcularQuantidadeKg(nextP[id], quantidadeBase))
     })
     setPercentuais(nextP)
     setQuantidades(nextQ)
@@ -390,10 +421,10 @@ export function CartaoComprarDialog({
     setSelecionados((prev) => new Set(prev).add(fornecedorId))
     setPercentuais((prev) => ({ ...prev, [fornecedorId]: percNovo }))
     // A coluna de kg acompanha o percentual da linha (duas visões da mesma
-    // distribuição — 0.0.317): entra já com o kg derivado.
+    // distribuição — 0.0.317): entra já com o kg derivado (base arredondada).
     setQuantidades((prev) => ({
       ...prev,
-      [fornecedorId]: formatQty(calcularQuantidadeKg(percNovo, quantidadeTotal)),
+      [fornecedorId]: formatQty(calcularQuantidadeKg(percNovo, quantidadeBase)),
     }))
     if (nome) toast({ title: `${nome} incluído na lista do produto` })
   }
@@ -521,13 +552,14 @@ export function CartaoComprarDialog({
       } else {
         setSelecionados(new Set(dists.map((d) => d.fornecedor_id)))
         // Mesma regra do carregar: percentual gravado; sem percentual (linha
-        // legada), deriva da QUANTIDADE gravada para o kg bater com a linha.
+        // legada), deriva da QUANTIDADE gravada para o kg bater com a linha
+        // (base = quantidade ARREDONDADA — 0.0.319).
         const percs: Record<string, string> = {}
         for (const d of dists) {
           if (typeof d.percentual === 'number' && d.percentual > 0) {
             percs[d.fornecedor_id] = formatPercent(d.percentual)
-          } else if (quantidadeTotal > 0 && d.quantidade > 0) {
-            percs[d.fornecedor_id] = String(Math.round((d.quantidade / quantidadeTotal) * 100))
+          } else if (quantidadeBase > 0 && d.quantidade > 0) {
+            percs[d.fornecedor_id] = String(Math.round((d.quantidade / quantidadeBase) * 100))
           } else {
             percs[d.fornecedor_id] = '0'
           }
@@ -565,11 +597,18 @@ export function CartaoComprarDialog({
           <DialogDescription asChild>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
               <span>
-                Total Pedido:{' '}
+                Total a Comprar:{' '}
                 <span className="font-mono font-semibold text-foreground">
-                  {formatQty(quantidadeTotal)}
+                  {formatQty(quantidadeBase)}
                 </span>{' '}
                 {unidade}
+                {quantidadeBase !== Math.round(quantidadeTotal) && (
+                  <span className="text-xs text-muted-foreground">
+                    {' '}
+                    (pedido {formatQty(quantidadeTotal)} arredondado ao múltiplo de{' '}
+                    {formatQty(Math.max(minimoDeCompra, 1))})
+                  </span>
+                )}
               </span>
               <span>
                 Total Comprado:{' '}
@@ -759,7 +798,7 @@ export function CartaoComprarDialog({
             <div
               className={cn(
                 'text-xs font-medium',
-                acimaDoMaximo || totalCompradoAtual > Math.round(quantidadeTotal)
+                acimaDoMaximo || totalCompradoAtual > quantidadeBase
                   ? 'text-amber-600'
                   : semPercentuais
                     ? 'text-destructive'
@@ -772,10 +811,10 @@ export function CartaoComprarDialog({
               )}
               {' · '}
               Soma das quantidades: {formatQty(totalCompradoAtual)} {unidade}
-              {totalCompradoAtual > Math.round(quantidadeTotal) && (
+              {totalCompradoAtual > quantidadeBase && (
                 <span>
                   {' '}
-                  (acima do total pedido de {formatQty(quantidadeTotal)} {unidade} — pode salvar)
+                  (acima do total a comprar de {formatQty(quantidadeBase)} {unidade} — pode salvar)
                 </span>
               )}
             </div>

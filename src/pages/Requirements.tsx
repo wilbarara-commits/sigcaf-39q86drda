@@ -929,6 +929,57 @@ export function Requirements() {
       {/* 7. Registro de Manutenção e Limpeza de Dados */}
       <SectionTitle>7. Registro de Manutenção & Higienização do Banco de Dados</SectionTitle>
       <div className="space-y-4">
+        {/* Release v0.0.319: mínimo de compra aplicado no cartão Comprar — arredondamento ao múltiplo */}
+        <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-primary border-primary/40 font-semibold">
+                Release v0.0.319
+              </Badge>
+              <span className="font-semibold text-foreground">
+                0.0.319: Compras — cartão Comprar arredonda a quantidade PARA CIMA ao múltiplo do
+                mínimo de compra do produto
+              </span>
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">
+              Consolidado (v0.0.319)
+            </span>
+            <span className="text-xs font-medium text-primary">Versão Vigente (v0.0.319)</span>
+          </div>
+
+          <p className="text-sm text-foreground/90 leading-relaxed">
+            <strong>
+              A compra agora considera o mínimo de compra por produto (campo da 0.0.318), verbatim
+              do usuário: "se a quantidade for 975 e a quantidade mínima de compra for 20 compre
+              980":
+            </strong>{' '}
+            no cartão "Comprar" da Consolidação para Compras (/consolidacao-simples), a{' '}
+            <strong>
+              quantidade base da distribuição é o total pedido arredondado PARA CIMA ao próximo
+              múltiplo do mínimo de compra
+            </strong>{' '}
+            do produto — 975 kg com mínimo 20 →<strong> 980</strong>; se já for múltiplo exato (980
+            com mínimo 20), fica como está; o mínimo <strong>default 1 não altera nada</strong>. O
+            topo do cartão mostra o valor arredondado ("Total a Comprar") com a nota do
+            arredondamento ("pedido 975 arredondado ao múltiplo de 20") e{' '}
+            <strong>
+              Total Comprado e % Comprado passam a refletir as quantidades arredondadas
+            </strong>{' '}
+            (Total Comprado ÷ Total a Comprar × 100). Os{' '}
+            <strong>kg derivados por fornecedor</strong> (percentual × quantidade, nos dois modos e
+            no Distribuir igualmente) saem{' '}
+            <strong>inteiros coerentes com a quantidade arredondada</strong>, e a linha gravada em{' '}
+            <code>compra_distribuicao</code> carrega a quantidade já arredondada — os pedidos de
+            compra por fornecedor e a reabertura da compra seguem a mesma base. O aviso "acima do
+            total a comprar" também usa a base arredondada. Preservado tudo da 0.0.317: modo Por
+            percentual (default) e Por quantidade com colunas % e kg acopladas em tempo real,
+            Distribuir igualmente (inteiros, sobra no último), salvar por cima sem duplicar,
+            Cancelar, aviso amarelo acima do máximo (não trava), dropdown alfabético, checkbox e
+            lixeira. <strong>Não altera</strong> Consolidação Final (/consolidacao), /rotas nem
+            Separação (/caixas).
+          </p>
+        </div>
+
         {/* Release v0.0.318: mínimo de compra por produto — default 1, listagem, edição, importação e exportação CSV */}
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
