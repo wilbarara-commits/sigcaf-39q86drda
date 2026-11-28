@@ -397,6 +397,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         disponibilidade: (p.disponibilidade as any) || 'normal',
         stock: p.estoque !== undefined ? Number(p.estoque) : undefined,
         price: p.preco_unitario !== undefined ? Number(p.preco_unitario) : undefined,
+        minimoDeCompra:
+          p.minimo_de_compra !== undefined && p.minimo_de_compra !== null
+            ? Number(p.minimo_de_compra)
+            : null,
       }))
       setProducts(mappedProds)
 
@@ -1023,6 +1027,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
             stock: p.estoque !== undefined ? Number(p.estoque) : copy[existingIdx].stock,
             price:
               p.preco_unitario !== undefined ? Number(p.preco_unitario) : copy[existingIdx].price,
+            minimoDeCompra:
+              p.minimo_de_compra !== undefined && p.minimo_de_compra !== null
+                ? Number(p.minimo_de_compra)
+                : null,
           }
           return copy
         }
@@ -1034,6 +1042,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           category: p.categoria || '',
           stock: p.estoque !== undefined ? Number(p.estoque) : undefined,
           price: p.preco_unitario !== undefined ? Number(p.preco_unitario) : undefined,
+          minimoDeCompra:
+            p.minimo_de_compra !== undefined && p.minimo_de_compra !== null
+              ? Number(p.minimo_de_compra)
+              : null,
         }
         return [...prev, item]
       })

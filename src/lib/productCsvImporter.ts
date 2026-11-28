@@ -1,6 +1,7 @@
 import { normalizeName } from '@/lib/excelImporter'
 import { parseCsvTextToMatrix } from '@/lib/schoolCsvImporter'
-import type { Product } from '@/lib/types'
+import { parsePtBrNumber } from '@/lib/numberParser'
+import { DEFAULT_MINIMO_DE_COMPRA, type Product } from '@/lib/types'
 import * as XLSX from 'xlsx'
 
 export type ProdutoDisponibilidade = 'normal' | 'abundante' | 'escassez' | 'indisponivel'
@@ -25,8 +26,17 @@ export function areCategoriesEqual(catA?: string | null, catB?: string | null): 
   return catA.trim().toLowerCase() === catB.trim().toLowerCase()
 }
 
+/**
+ * Formata o mínimo de compra em pt-BR (ex.: "1", "2,5"), com default 1 quando vazio.
+ */
+export function formatMinimoCompra(valor: number | null | undefined): string {
+  const n = valor === null || valor === undefined ? DEFAULT_MINIMO_DE_COMPRA : Number(valor)
+  if (!isFinite(n) || n <= 0) n = DEFAULT_MINIMO_DE_COMPRA
+  return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(n)
+}
+
 export interface ProductFieldChange {
-  field: 'unidade'
+  field: 'unidade' | 'minimo_compra'
   label: string
   oldValue: string
   newValue: string
@@ -36,14 +46,17 @@ export interface ParsedCsvProductRow {
   index: number // 1-based, considerando cabeçalho na linha 1
   rawNome: string
   rawUnidade: string
+  rawMinimo: string
 
   // Campos mapeados e normalizados finais (com defaults aplicados para novos ou preservados para existentes)
   nome: string
   unidade: string
+  minimoCompra: number
 
   // Qual colunas vieram presentes/preenchidas na linha
   presentColumns: {
     unidade: boolean
+    minimoCompra: boolean
   }
 
   // Se existente no banco
@@ -159,12 +172,22 @@ export function normalizeDisponibilidade(val: string): {
 function findColumnIndexes(headerRow: string[]): {
   nomeIdx: number
   unidadeIdx: number
+  minimoIdx: number
 } {
   let nomeIdx = -1
   let unidadeIdx = -1
+  let minimoIdx = -1
 
   headerRow.forEach((col, idx) => {
     const norm = normalizeName(col)
+
+    if (
+      minimoIdx === -1 &&
+      (norm.includes('minimo') || norm === 'min' || norm.includes('minima compra'))
+    ) {
+      minimoIdx = idx
+      return
+    }
 
     if (
       nomeIdx === -1 &&
@@ -185,10 +208,17 @@ function findColumnIndexes(headerRow: string[]): {
   // Se não achou por nome flexível e tiver posições padrão
   if (nomeIdx === -1 && headerRow.length >= 1) nomeIdx = 0
   if (unidadeIdx === -1 && headerRow.length >= 2) unidadeIdx = 1
+  // Fallback posicional: coluna imediatamente após a unidade, quando o cabeçalho dela está em branco
+  if (minimoIdx === -1 && unidadeIdx !== -1 && headerRow.length > unidadeIdx + 1) {
+    if (!normalizeName(headerRow[unidadeIdx + 1] || '')) {
+      minimoIdx = unidadeIdx + 1
+    }
+  }
 
   return {
     nomeIdx,
     unidadeIdx,
+    minimoIdx,
   }
 }
 
@@ -238,7 +268,7 @@ export async function parseProductsInput(
   }
 
   const header = rawMatrix[0]
-  const { nomeIdx, unidadeIdx } = findColumnIndexes(header)
+  const { nomeIdx, unidadeIdx, minimoIdx } = findColumnIndexes(header)
 
   const dataRows = rawMatrix.slice(1)
   if (dataRows.length === 0) {
@@ -272,6 +302,8 @@ export async function parseProductsInput(
     const rawNome = nomeIdx !== -1 && row[nomeIdx] !== undefined ? String(row[nomeIdx]).trim() : ''
     const rawUnidade =
       unidadeIdx !== -1 && row[unidadeIdx] !== undefined ? String(row[unidadeIdx]).trim() : ''
+    const rawMinimo =
+      minimoIdx !== -1 && row[minimoIdx] !== undefined ? String(row[minimoIdx]).trim() : ''
 
     const warnings: string[] = []
     const fieldChanges: ProductFieldChange[] = []
@@ -282,10 +314,13 @@ export async function parseProductsInput(
         index: rowIdx + 2,
         rawNome,
         rawUnidade,
+        rawMinimo,
         nome: '',
         unidade: DEFAULT_PRODUCT_UNIT,
+        minimoCompra: DEFAULT_MINIMO_DE_COMPRA,
         presentColumns: {
           unidade: false,
+          minimoCompra: false,
         },
         fieldChanges: [],
         status: 'error',
@@ -303,10 +338,13 @@ export async function parseProductsInput(
         index: rowIdx + 2,
         rawNome,
         rawUnidade,
+        rawMinimo,
         nome: rawNome,
         unidade: rawUnidade ? rawUnidade.trim() : DEFAULT_PRODUCT_UNIT,
+        minimoCompra: DEFAULT_MINIMO_DE_COMPRA,
         presentColumns: {
           unidade: Boolean(rawUnidade),
+          minimoCompra: false,
         },
         fieldChanges: [],
         status: 'duplicate_file',
@@ -332,8 +370,19 @@ export async function parseProductsInput(
 
     const hasRawUnidade = Boolean(rawUnidade)
 
+    // Mínimo de compra (coluna imediatamente após a unidade; vazio/inválido → default ou valor existente)
+    const hasRawMinimo = Boolean(rawMinimo)
+    const parsedMinimo = parsePtBrNumber(rawMinimo)
+    const minimoValido = hasRawMinimo && parsedMinimo.isValid && parsedMinimo.value > 0
+    if (hasRawMinimo && !minimoValido) {
+      warnings.push(
+        `Mínimo de compra "${rawMinimo}" inválido — será mantido o valor atual da linha.`,
+      )
+    }
+
     const presentColumns = {
       unidade: hasRawUnidade,
+      minimoCompra: minimoValido,
     }
 
     // Unidade
@@ -351,6 +400,14 @@ export async function parseProductsInput(
       }
     }
 
+    // Mínimo de compra final: valor válido da linha > valor existente > default 1
+    let finalMinimo = DEFAULT_MINIMO_DE_COMPRA
+    if (minimoValido) {
+      finalMinimo = parsedMinimo.value
+    } else if (isExisting) {
+      finalMinimo = existingMaster!.minimoDeCompra ?? DEFAULT_MINIMO_DE_COMPRA
+    }
+
     // Se existente, calcular fieldChanges
     if (isExisting && existingMaster) {
       if (hasRawUnidade && finalUnidade !== existingMaster.unit) {
@@ -359,6 +416,15 @@ export async function parseProductsInput(
           label: 'Unidade',
           oldValue: existingMaster.unit || '(vazio)',
           newValue: finalUnidade,
+        })
+      }
+      const minimoAtual = existingMaster.minimoDeCompra ?? DEFAULT_MINIMO_DE_COMPRA
+      if (minimoValido && finalMinimo !== minimoAtual) {
+        fieldChanges.push({
+          field: 'minimo_compra',
+          label: 'Mín. Compra',
+          oldValue: formatMinimoCompra(minimoAtual),
+          newValue: formatMinimoCompra(finalMinimo),
         })
       }
     }
@@ -379,6 +445,7 @@ export async function parseProductsInput(
     } else {
       const defaultsApplied: string[] = []
       if (!hasRawUnidade) defaultsApplied.push(`unidade "${DEFAULT_PRODUCT_UNIT}"`)
+      if (!minimoValido) defaultsApplied.push(`mínimo de compra ${formatMinimoCompra(finalMinimo)}`)
 
       if (defaultsApplied.length > 0) {
         statusReason = `Novo produto com defaults aplicados (${defaultsApplied.join(', ')}).`
@@ -391,8 +458,10 @@ export async function parseProductsInput(
       index: rowIdx + 2,
       rawNome,
       rawUnidade,
+      rawMinimo,
       nome: rawNome,
       unidade: finalUnidade,
+      minimoCompra: finalMinimo,
       presentColumns,
       existingProductId: existingMaster?.id,
       existingProductName: existingMaster?.name,
@@ -435,6 +504,8 @@ export async function parseProductsFile(
       id: p.id,
       name: (p as any).name || (p as any).nome || '',
       unit: (p as any).unit || DEFAULT_PRODUCT_UNIT,
+      minimoDeCompra:
+        (p as Product).minimoDeCompra ?? (p as any).minimo_de_compra ?? DEFAULT_MINIMO_DE_COMPRA,
     }
   })
 

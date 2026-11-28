@@ -383,6 +383,9 @@ export interface ImportacaoRecord {
 }
 
 // UI Models
+// Mínimo de compra por produto, em unidades — default 1 quando não gravado (0.0.318)
+export const DEFAULT_MINIMO_DE_COMPRA = 1
+
 export interface Product {
   id: string
   name: string
@@ -391,6 +394,7 @@ export interface Product {
   category?: string
   stock?: number
   price?: number
+  minimoDeCompra?: number | null
 }
 
 export interface School {
