@@ -64,6 +64,15 @@ import { cn } from '@/lib/utils'
  * no último — 0.0.311) e quantidades juntas. A quantidade digitada é a fonte
  * da verdade gravada e o percentual correspondente é derivado e persistido
  * junto (nunca re-inventado — 0.0.315). Acima do máximo: aviso, não trava.
+ * PARCELAS no módulo do mínimo de compra (0.0.321, verbatim do usuário: "As
+ * parcelas compradas dos fornecedores também devem ser arredondadas para os
+ * módulos de compra"): todo kg por fornecedor é arredondado PARA CIMA ao
+ * múltiplo do mínimo de compra do produto (com mínimo 20, uma parcela de 327
+ * vira 340; 12 vira 20; 0 fica 0) — nos três caminhos que geram kg (edição de
+ * percentual, edição de kg e Distribuir igualmente). A soma das parcelas pode
+ * exceder a base arredondada (cada parcela sobe): aceitável, o aviso amarelo
+ * existente cobre e o salvar não trava. Mínimo 1 (default) mantém a parcela
+ * inteira simples de antes.
  */
 
 type ModoDistribuicao = 'igual' | 'percentual' | 'quantidade'
@@ -143,6 +152,20 @@ function calcularQuantidadeKg(percentualStr: string | undefined, quantidadeTotal
   const p = parsePercent(percentualStr || '')
   if (p === null || p <= 0 || quantidadeTotal <= 0) return 0
   return Math.round((p / 100) * quantidadeTotal)
+}
+
+/**
+ * PARCELAS no módulo do mínimo de compra (0.0.321): arredonda a parcela
+ * calculada PARA CIMA ao próximo múltiplo do mínimo de compra do produto
+ * (com mínimo 20, 326,67 → 340; 12 → 20; 0 fica 0). Mínimo ≤ 1 (default) não
+ * altera nada — devolve a parcela inteira simples. A soma das parcelas pode
+ * subir acima da base: aceitável (aviso amarelo, não trava).
+ */
+function arredondarParcelaAteMultiploMinimo(parcela: number, minimoDeCompra: number): number {
+  if (!Number.isFinite(parcela) || parcela <= 0) return 0
+  const minimo = Number(minimoDeCompra)
+  if (!Number.isFinite(minimo) || minimo <= 1) return Math.round(parcela)
+  return Math.ceil(parcela / minimo) * minimo
 }
 
 /**
@@ -318,8 +341,11 @@ export function CartaoComprarDialog({
   // × 100 — a base é a quantidade ARREDONDADA ao mínimo de compra (0.0.319).
   const calcularQuantidade = useCallback(
     (fornecedorId: string): number =>
-      calcularQuantidadeKg(percentuais[fornecedorId], quantidadeBase),
-    [percentuais, quantidadeBase],
+      arredondarParcelaAteMultiploMinimo(
+        calcularQuantidadeKg(percentuais[fornecedorId], quantidadeBase),
+        minimoDeCompra,
+      ),
+    [percentuais, quantidadeBase, minimoDeCompra],
   )
 
   const totalCompradoAtual = useMemo(
@@ -346,7 +372,15 @@ export function CartaoComprarDialog({
   const handlePercentualChange = (fornecedorId: string, raw: string) => {
     setPercentuais((prev) => ({ ...prev, [fornecedorId]: raw }))
     const p = parsePercent(raw)
-    const kg = p !== null && p > 0 ? calcularQuantidadeKg(raw, quantidadeBase) : 0
+    // Parcela no módulo do mínimo (0.0.321): o kg exibido/derivado é sempre
+    // arredondado PARA CIMA ao múltiplo do mínimo de compra.
+    const kg =
+      p !== null && p > 0
+        ? arredondarParcelaAteMultiploMinimo(
+            calcularQuantidadeKg(raw, quantidadeBase),
+            minimoDeCompra,
+          )
+        : 0
     setQuantidades((prev) => ({ ...prev, [fornecedorId]: formatQty(kg) }))
   }
 
@@ -355,7 +389,9 @@ export function CartaoComprarDialog({
   // que é gravado, então as duas visões continuam casadas ao reabrir a compra.
   const handleQuantidadeChange = (fornecedorId: string, raw: string) => {
     setQuantidades((prev) => ({ ...prev, [fornecedorId]: raw }))
-    const kg = parseQtdKg(raw)
+    // Parcela no módulo do mínimo (0.0.321): o kg digitado é arredondado PARA
+    // CIMA ao múltiplo do mínimo de compra — o valor efetivo é o arredondado.
+    const kg = arredondarParcelaAteMultiploMinimo(parseQtdKg(raw), minimoDeCompra)
     const perc = kg > 0 ? formatPercent(derivarPercentualDaQuantidade(kg, quantidadeBase)) : ''
     setPercentuais((prev) => ({ ...prev, [fornecedorId]: perc }))
   }
@@ -371,8 +407,16 @@ export function CartaoComprarDialog({
     const nextP: Record<string, string> = {}
     const nextQ: Record<string, string> = {}
     ;[...selecionados].forEach((id, i) => {
+      // Parcela no módulo do mínimo (0.0.321): o kg da linha é arredondado
+      // PARA CIMA ao múltiplo do mínimo de compra (o percentual fica o da
+      // divisão igual inteira; o kg resultante sobe para o módulo).
       nextP[id] = String(partes[i])
-      nextQ[id] = formatQty(calcularQuantidadeKg(nextP[id], quantidadeBase))
+      nextQ[id] = formatQty(
+        arredondarParcelaAteMultiploMinimo(
+          calcularQuantidadeKg(nextP[id], quantidadeBase),
+          minimoDeCompra,
+        ),
+      )
     })
     setPercentuais(nextP)
     setQuantidades(nextQ)
@@ -421,10 +465,16 @@ export function CartaoComprarDialog({
     setSelecionados((prev) => new Set(prev).add(fornecedorId))
     setPercentuais((prev) => ({ ...prev, [fornecedorId]: percNovo }))
     // A coluna de kg acompanha o percentual da linha (duas visões da mesma
-    // distribuição — 0.0.317): entra já com o kg derivado (base arredondada).
+    // distribuição — 0.0.317): entra já com o kg derivado (base arredondada),
+    // também no módulo do mínimo de compra (0.0.321).
     setQuantidades((prev) => ({
       ...prev,
-      [fornecedorId]: formatQty(calcularQuantidadeKg(percNovo, quantidadeBase)),
+      [fornecedorId]: formatQty(
+        arredondarParcelaAteMultiploMinimo(
+          calcularQuantidadeKg(percNovo, quantidadeBase),
+          minimoDeCompra,
+        ),
+      ),
     }))
     if (nome) toast({ title: `${nome} incluído na lista do produto` })
   }
