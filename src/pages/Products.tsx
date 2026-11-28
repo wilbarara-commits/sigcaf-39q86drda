@@ -48,12 +48,14 @@ export default function Products() {
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<any>(null)
   const [editUnidade, setEditUnidade] = useState(DEFAULT_PRODUCT_UNIT)
+  const [editMinimo, setEditMinimo] = useState('')
   const [editDisponibilidade, setEditDisponibilidade] = useState<DisponibilidadeProduto>('normal')
 
   // Estado de criação de novo produto
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [newNome, setNewNome] = useState('')
   const [newUnidade, setNewUnidade] = useState(DEFAULT_PRODUCT_UNIT)
+  const [newMinimo, setNewMinimo] = useState('')
   const [newDisponibilidade, setNewDisponibilidade] = useState<DisponibilidadeProduto>('normal')
 
   const filteredProducts = products.filter((p) => {

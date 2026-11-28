@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T14:02:08.079Z",
+  "generatedAt": "2026-11-28T14:21:36.594Z",
   "collections": [
     {
       "name": "users",
@@ -124,6 +124,12 @@
           "required": false,
           "system": false,
           "selectValues": ["normal", "abundante", "escassez", "indisponivel"]
+        },
+        {
+          "name": "minimo_de_compra",
+          "type": "number",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE INDEX idx_produtos_nome ON produtos (nome)"]

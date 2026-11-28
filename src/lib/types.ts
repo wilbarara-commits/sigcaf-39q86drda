@@ -8,6 +8,7 @@ export interface ProdutoRecord {
   categoria?: string
   estoque?: number
   preco_unitario?: number
+  minimo_de_compra?: number | null
   created?: string
   updated?: string
 }
