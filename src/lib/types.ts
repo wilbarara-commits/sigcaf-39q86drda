@@ -713,7 +713,7 @@ export interface CompraDistribuicaoRecord {
   produto_id: string
   quantidade: number
   unidade?: string
-  modo: 'igual' | 'percentual'
+  modo: 'igual' | 'percentual' | 'quantidade'
   percentual?: number
   criado_por?: string
   chamada_id?: string

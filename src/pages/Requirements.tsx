@@ -929,6 +929,51 @@ export function Requirements() {
       {/* 7. Registro de Manutenção e Limpeza de Dados */}
       <SectionTitle>7. Registro de Manutenção & Higienização do Banco de Dados</SectionTitle>
       <div className="space-y-4">
+        {/* Release v0.0.316: cartão Comprar — modo "Por quantidade" (kg por fornecedor) */}
+        <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-primary border-primary/40 font-semibold">
+                Release v0.0.316
+              </Badge>
+              <span className="font-semibold text-foreground">
+                0.0.316: Compras — novo modo "Por quantidade" no cartão Comprar (edita kg por
+                fornecedor em vez de percentuais)
+              </span>
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">
+              Consolidado (v0.0.316)
+            </span>
+            <span className="text-xs font-medium text-primary">Versão Vigente (v0.0.316)</span>
+          </div>
+
+          <p className="text-sm text-foreground/90 leading-relaxed">
+            <strong>
+              Novo modo "Por quantidade" ao lado de "Distribuir igualmente" e "Por percentual" no
+              cartão "Comprar" da Consolidação para Compras (/consolidacao-simples):
+            </strong>{' '}
+            o comprador digita a <strong>quantidade em kg de cada fornecedor</strong> diretamente —
+            o campo de edição passa a ser de kg, e o percentual de cada linha continua exibido como
+            derivado (quantidade ÷ Total Pedido × 100), sem ser editável. "Distribuir igualmente"
+            neste modo divide o <strong>Total Pedido</strong> em kg inteiros entre os selecionados
+            (4 kg ÷ 3 fornecedores → 2/1/1, sobra nos primeiros — mesmo padrão de inteiros da
+            0.0.311). O <strong>Total Comprado</strong> do topo é a soma direta das quantidades
+            digitadas e o <strong>% Comprado</strong> = Total Comprado ÷ Total Pedido × 100, ambos
+            em tempo real (mesma fonte das linhas, regra da 0.0.312). A gravação em{' '}
+            <code>compra_distribuicao</code> continua por ciclo (ciclo_id + produto + fornecedor),
+            com <strong>upsert sem duplicar</strong> (0.0.311); a quantidade digitada é a fonte da
+            verdade gravada e o{' '}
+            <strong>percentual correspondente é derivado e persistido junto</strong> (qtd ÷ Total
+            Pedido × 100, regra da 0.0.315: nunca re-inventar percentuais). Botão "Cancelar"
+            (restaura o gravado do banco), modo edição (botão verde "Editar" com lápis, badge âmbar,
+            "Salvar alterações" — 0.0.314) e dropdown alfabético com checkbox e lixeira funcionam no
+            novo modo. Acima do máximo/máx editável em <code>compra_config</code> (padrão 125%):
+            aviso amarelo na soma e salvar permitido — não trava. Pedidos de compra por fornecedor
+            continuam lendo a quantidade gravada. Consolidação Final (/consolidacao), /rotas e
+            Separação (/caixas) não são afetadas.
+          </p>
+        </div>
+
         {/* Release v0.0.315: cartão Comprar — percentuais gravados em qualquer modo */}
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">

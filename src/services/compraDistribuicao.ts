@@ -37,7 +37,7 @@ function normalizeCompraDistribuicao(r: any): CompraDistribuicaoRecord {
     produto_id: r.produto_id || '',
     quantidade: Number(r.quantidade) || 0,
     unidade: r.unidade || undefined,
-    modo: r.modo === 'percentual' ? 'percentual' : 'igual',
+    modo: r.modo === 'percentual' || r.modo === 'quantidade' ? r.modo : ('igual' as const),
     percentual:
       r.percentual === null || r.percentual === undefined ? undefined : Number(r.percentual),
     criado_por: r.criado_por || undefined,
@@ -87,7 +87,7 @@ export interface SalvarDistribuicaoInput {
     fornecedorId: string
     quantidade: number
     percentual?: number
-    modo: 'igual' | 'percentual'
+    modo: 'igual' | 'percentual' | 'quantidade'
   }>
 }
 

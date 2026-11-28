@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-15T21:25:51.048Z",
+  "generatedAt": "2026-11-28T13:50:45.414Z",
   "collections": [
     {
       "name": "users",
@@ -2418,7 +2418,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["igual", "percentual"]
+          "selectValues": ["igual", "percentual", "quantidade"]
         },
         {
           "name": "percentual",
