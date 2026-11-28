@@ -52,10 +52,15 @@ import { cn } from '@/lib/utils'
  * em MODO EDIÇÃO: título "Editar compra", badge "Editando distribuição
  * gravada" no topo e botão "Salvar alterações" — o caminho visível para
  * reabrir e alterar percentuais/fornecedores de uma compra já feita.
- * Modo "Por quantidade" (0.0.316): o comprador edita os KG por fornecedor
- * diretamente (o percentual fica exibido como derivado, qtd ÷ total × 100).
- * "Distribuir igualmente" neste modo divide o TOTAL PEDIDO em kg inteiros
- * (4 kg em 3 → 2/1/1, sobra nos primeiros). A quantidade digitada é a fonte
+ * Percentual e QUANTIDADE são duas visões da mesma distribuição (0.0.317,
+ * redesenho a pedido do usuário): o cartão abre em modo percentual; ao
+ * escolher "Por quantidade", os percentuais já definidos são PRESERVADOS e o
+ * campo de kg de cada fornecedor selecionado fica aberto para edição — e as
+ * duas colunas acompanham uma à outra em tempo real (editar kg → percentual
+ * da linha = qtd ÷ Total Pedido × 100; editar percentual → kg derivado).
+ * "Distribuir igualmente" é uma AÇÃO, não um modo: funciona com qualquer modo
+ * selecionado e atualiza percentuais (inteiros, máximo ÷ selecionados, sobra
+ * no último — 0.0.311) e quantidades juntas. A quantidade digitada é a fonte
  * da verdade gravada e o percentual correspondente é derivado e persistido
  * junto (nunca re-inventado — 0.0.315). Acima do máximo: aviso, não trava.
  */
@@ -108,7 +113,8 @@ function dividirInteiro(total: number, n: number): number[] {
 /**
  * Deriva o percentual do kg digitado (qtd ÷ total pedido × 100, 2 casas) —
  * regra da 0.0.315: o percentual nunca é re-inventado, é derivado da
- * quantidade gravada.
+ * quantidade gravada. No cartão (0.0.317) é TAMBÉM a atualização em tempo
+ * real do campo de percentual quando o kg é editado.
  */
 function derivarPercentualDaQuantidade(qtd: number, quantidadeTotal: number): number {
   if (qtd <= 0 || quantidadeTotal <= 0) return 0
@@ -149,7 +155,9 @@ export function CartaoComprarDialog({
   const { user } = useAuth()
   const { toast } = useToast()
 
-  const [modo, setModo] = useState<ModoDistribuicao>('igual')
+  // Modo padrão: POR PERCENTUAL (0.0.317). "Distribuir igualmente" deixou de
+  // ser um modo e virou uma ação disponível nos dois modos.
+  const [modo, setModo] = useState<ModoDistribuicao>('percentual')
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
   const [percentuais, setPercentuais] = useState<Record<string, string>>({})
   const [quantidades, setQuantidades] = useState<Record<string, string>>({})
@@ -204,13 +212,8 @@ export function CartaoComprarDialog({
       }
       setQuantidades(qtds)
       const modos = new Set(dists.map((d) => d.modo))
-      setModo(
-        modos.has('quantidade') && modos.size === 1
-          ? 'quantidade'
-          : modos.has('percentual') && modos.size === 1
-            ? 'percentual'
-            : 'igual',
-      )
+      // 'igual' deixou de existir como modo (0.0.317) → reabre em percentual
+      setModo(modos.has('quantidade') && modos.size === 1 ? 'quantidade' : 'percentual')
     } catch {
       if (vivo) toast({ title: 'Erro ao carregar distribuição salva', variant: 'destructive' })
     } finally {
@@ -240,7 +243,7 @@ export function CartaoComprarDialog({
     setQuantidades({})
     setSalvos([])
     setVinculos([])
-    setModo('igual')
+    setModo('percentual')
     setMaxPercentual(PERCENTUAL_MAXIMO_PADRAO)
     setMaxInput(String(PERCENTUAL_MAXIMO_PADRAO))
     setDropdownSel('')
@@ -278,15 +281,14 @@ export function CartaoComprarDialog({
   }, [selecionados, percentuais])
 
   // Total Comprado e % Comprado em TEMPO REAL: o Total Comprado é a SOMA dos kg
-  // efetivamente distribuídos aos fornecedores selecionados (mesma função de
-  // cálculo das linhas — kg inteiros), NÃO o máximo aplicado ao total pedido.
-  // O % Comprado é Total Comprado ÷ Total Pedido × 100.
+  // efetivamente distribuídos aos fornecedores selecionados, derivados do
+  // PERCENTUAL de cada linha (fonte da verdade no cartão — 0.0.312; editar kg
+  // atualiza o percentual da linha em tempo real, então a conta continua certa
+  // no modo "Por quantidade"). O % Comprado é Total Comprado ÷ Total Pedido × 100.
   const calcularQuantidade = useCallback(
     (fornecedorId: string): number =>
-      modo === 'quantidade'
-        ? parseQtdKg(quantidades[fornecedorId])
-        : calcularQuantidadeKg(percentuais[fornecedorId], quantidadeTotal),
-    [modo, percentuais, quantidades, quantidadeTotal],
+      calcularQuantidadeKg(percentuais[fornecedorId], quantidadeTotal),
+    [percentuais, quantidadeTotal],
   )
 
   const totalCompradoAtual = useMemo(
@@ -308,30 +310,41 @@ export function CartaoComprarDialog({
   // o rótulo/badge deixam o caminho de edição explícito na tela.
   const modoEdicao = salvos.length > 0
 
-  // Distribuir igualmente no modo "Por quantidade": divide o TOTAL PEDIDO em
-  // kg inteiros entre os selecionados (4 kg em 3 → 2/1/1; a sobra fica nos
-  // primeiros) — mesma regra de inteiros do modo percentual (0.0.311).
-  const aplicarIgualQuantidade = () => {
-    const n = selecionados.size
-    if (n === 0) return
-    const partes = dividirInteiro(Math.round(quantidadeTotal), n)
-    const next: Record<string, string> = {}
-    ;[...selecionados].forEach((id, i) => {
-      next[id] = String(partes[i])
-    })
-    setQuantidades(next)
+  // Modo PERCENTUAL: editar % atualiza o campo de KG da mesma linha em tempo
+  // real (duas visões da mesma distribuição — 0.0.317).
+  const handlePercentualChange = (fornecedorId: string, raw: string) => {
+    setPercentuais((prev) => ({ ...prev, [fornecedorId]: raw }))
+    const p = parsePercent(raw)
+    const kg = p !== null && p > 0 ? calcularQuantidadeKg(raw, quantidadeTotal) : 0
+    setQuantidades((prev) => ({ ...prev, [fornecedorId]: formatQty(kg) }))
   }
 
+  // Modo QUANTIDADE: editar KG atualiza o campo de % da mesma linha em tempo
+  // real (qtd ÷ Total Pedido × 100) — e o % é o que é gravado, então as duas
+  // visões continuam casadas ao reabrir a compra.
+  const handleQuantidadeChange = (fornecedorId: string, raw: string) => {
+    setQuantidades((prev) => ({ ...prev, [fornecedorId]: raw }))
+    const kg = parseQtdKg(raw)
+    const perc = kg > 0 ? formatPercent(derivarPercentualDaQuantidade(kg, quantidadeTotal)) : ''
+    setPercentuais((prev) => ({ ...prev, [fornecedorId]: perc }))
+  }
+
+  // "Distribuir igualmente" é uma AÇÃO (não um modo): divide o MÁXIMO em
+  // percentuais INTEIROS (125 em 3 → 42/42/41, sobra no último — 0.0.311) e
+  // atualiza percentuais E quantidades juntas (0.0.317: a distribuição igual
+  // afeta as duas opções).
   const aplicarDistribuicaoIgual = () => {
     const n = selecionados.size
     if (n === 0) return
-    // Percentuais INTEIROS que fecham exatamente no máximo: 125 em 3 → 42/42/41
     const partes = dividirInteiro(Math.round(maxPercentual), n)
-    const next: Record<string, string> = {}
+    const nextP: Record<string, string> = {}
+    const nextQ: Record<string, string> = {}
     ;[...selecionados].forEach((id, i) => {
-      next[id] = String(partes[i])
+      nextP[id] = String(partes[i])
+      nextQ[id] = formatQty(calcularQuantidadeKg(nextP[id], quantidadeTotal))
     })
-    setPercentuais(next)
+    setPercentuais(nextP)
+    setQuantidades(nextQ)
   }
 
   const gravarMaxPercentual = (valor: number) => {
@@ -371,14 +384,17 @@ export function CartaoComprarDialog({
       ])
     }
     // Entra na compra marcado; percentual: divisão igual INTEIRA do máximo
-    // quando a lista ainda não tem percentuais, senão 0 para edição manual
+    // quando a lista ainda não tem percentuais, senão vazio para edição manual
     const jaTemPerc = [...selecionados].some((id) => parsePercent(percentuais[id] || '') !== null)
+    const percNovo = jaTemPerc ? '' : String(Math.round(maxPercentual))
     setSelecionados((prev) => new Set(prev).add(fornecedorId))
-    setPercentuais((prev) => ({
+    setPercentuais((prev) => ({ ...prev, [fornecedorId]: percNovo }))
+    // A coluna de kg acompanha o percentual da linha (duas visões da mesma
+    // distribuição — 0.0.317): entra já com o kg derivado.
+    setQuantidades((prev) => ({
       ...prev,
-      [fornecedorId]: jaTemPerc ? '' : String(Math.round(maxPercentual)),
+      [fornecedorId]: formatQty(calcularQuantidadeKg(percNovo, quantidadeTotal)),
     }))
-    setQuantidades((prev) => ({ ...prev, [fornecedorId]: prev[fornecedorId] ?? '' }))
     if (nome) toast({ title: `${nome} incluído na lista do produto` })
   }
 
@@ -431,7 +447,7 @@ export function CartaoComprarDialog({
       setSelecionados(new Set())
       setPercentuais({})
       setQuantidades({})
-      setModo('igual')
+      setModo('percentual')
       toast({ title: 'Distribuição excluída' })
       onDistribuicaoGravada()
       onOpenChange(false)
@@ -444,16 +460,7 @@ export function CartaoComprarDialog({
 
   const gravar = async () => {
     if (selecionados.size === 0) return
-    if (modo === 'quantidade') {
-      if (semQuantidades) {
-        toast({
-          title: 'Quantidades inválidas',
-          description: 'Marque pelo menos um fornecedor com quantidade maior que zero.',
-          variant: 'destructive',
-        })
-        return
-      }
-    } else if (semPercentuais) {
+    if (semPercentuais) {
       toast({
         title: 'Percentuais inválidos',
         description: 'Marque pelo menos um fornecedor com percentual maior que zero.',
@@ -472,12 +479,9 @@ export function CartaoComprarDialog({
         .map((fornecedorId) => ({
           fornecedorId,
           quantidade: calcularQuantidade(fornecedorId),
-          // 0.0.315: percentual gravado SEMPRE (não só no modo 'percentual') —
-          // é a fonte do kg exibido ao reabrir e mantém cartão e seção alinhados.
-          percentual:
-            modo === 'quantidade'
-              ? derivarPercentualDaQuantidade(calcularQuantidade(fornecedorId), quantidadeTotal)
-              : (parsePercent(percentuais[fornecedorId] || '') ?? 0),
+          // 0.0.315: percentual gravado SEMPRE, em qualquer modo — é a fonte do
+          // kg exibido ao reabrir e mantém cartão e seção alinhados.
+          percentual: parsePercent(percentuais[fornecedorId] || '') ?? 0,
           modo,
         }))
       // SALVA POR CIMA: atualiza as linhas já gravadas (não duplica registros)
@@ -513,7 +517,7 @@ export function CartaoComprarDialog({
         setSelecionados(new Set())
         setPercentuais({})
         setQuantidades({})
-        setModo('igual')
+        setModo('percentual')
       } else {
         setSelecionados(new Set(dists.map((d) => d.fornecedor_id)))
         // Mesma regra do carregar: percentual gravado; sem percentual (linha
@@ -529,14 +533,9 @@ export function CartaoComprarDialog({
           }
         }
         setPercentuais(percs)
+        // Mesma regra do carregar: 'igual' deixou de existir (0.0.317)
         const modos = new Set(dists.map((d) => d.modo))
-        setModo(
-          modos.has('quantidade') && modos.size === 1
-            ? 'quantidade'
-            : modos.has('percentual') && modos.size === 1
-              ? 'percentual'
-              : 'igual',
-        )
+        setModo(modos.has('quantidade') && modos.size === 1 ? 'quantidade' : 'percentual')
       }
       onDistribuicaoGravada()
       onOpenChange(false)
@@ -611,17 +610,6 @@ export function CartaoComprarDialog({
               <Button
                 type="button"
                 size="sm"
-                variant={modo === 'igual' ? 'default' : 'outline'}
-                onClick={() => {
-                  setModo('igual')
-                  aplicarDistribuicaoIgual()
-                }}
-              >
-                Distribuir igualmente
-              </Button>
-              <Button
-                type="button"
-                size="sm"
                 variant={modo === 'percentual' ? 'default' : 'outline'}
                 onClick={() => setModo('percentual')}
               >
@@ -634,6 +622,11 @@ export function CartaoComprarDialog({
                 onClick={() => setModo('quantidade')}
               >
                 Por quantidade
+              </Button>
+              {/* Distribuir igualmente é uma AÇÃO (0.0.317): disponível em
+                  qualquer modo — atualiza percentuais e quantidades juntas */}
+              <Button type="button" size="sm" variant="outline" onClick={aplicarDistribuicaoIgual}>
+                Distribuir igualmente
               </Button>
               <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
                 Máx. (%)
@@ -711,49 +704,36 @@ export function CartaoComprarDialog({
                           {f.vinculo}
                         </Badge>
                       </div>
+                      {/* Duas visões da mesma distribuição (0.0.317): a coluna
+                          editável acompanha o modo (% no modo percentual, kg no
+                          modo quantidade) e a outra coluna mostra o valor
+                          derivado — editar um lado atualiza o outro. */}
                       {marcado && (
-                        <div className="w-24 flex items-center gap-1">
-                          <Input
-                            className="h-8 text-right text-sm"
-                            inputMode="decimal"
-                            value={percentuais[f.id] ?? ''}
-                            placeholder="0"
-                            onChange={(e) =>
-                              setPercentuais((prev) => ({ ...prev, [f.id]: e.target.value }))
-                            }
-                            aria-label={`Percentual de ${f.nome}`}
-                          />
-                          <span className="text-xs text-muted-foreground">%</span>
-                        </div>
-                      )}
-                      {marcado && modo !== 'quantidade' && (
-                        <span className="w-20 text-right text-sm font-mono">
-                          {formatQty(calcularQuantidade(f.id))}
-                        </span>
-                      )}
-                      {marcado && modo === 'quantidade' && (
                         <>
+                          <div className="w-24 flex items-center gap-1">
+                            <Input
+                              className="h-8 text-right text-sm"
+                              inputMode="decimal"
+                              value={percentuais[f.id] ?? ''}
+                              placeholder="0"
+                              disabled={modo === 'quantidade'}
+                              onChange={(e) => handlePercentualChange(f.id, e.target.value)}
+                              aria-label={`Percentual de ${f.nome}`}
+                            />
+                            <span className="text-xs text-muted-foreground">%</span>
+                          </div>
                           <div className="w-24 flex items-center gap-1">
                             <Input
                               className="h-8 text-right text-sm"
                               inputMode="decimal"
                               value={quantidades[f.id] ?? ''}
                               placeholder="0"
-                              onChange={(e) =>
-                                setQuantidades((prev) => ({ ...prev, [f.id]: e.target.value }))
-                              }
+                              disabled={modo === 'percentual'}
+                              onChange={(e) => handleQuantidadeChange(f.id, e.target.value)}
                               aria-label={`Quantidade em kg de ${f.nome}`}
                             />
                             <span className="text-xs text-muted-foreground">{unidade}</span>
                           </div>
-                          <span className="w-20 text-right text-sm font-mono text-xs text-muted-foreground">
-                            {formatPercent(
-                              quantidadeTotal > 0
-                                ? (calcularQuantidade(f.id) / quantidadeTotal) * 100
-                                : 0,
-                            )}
-                            %
-                          </span>
                         </>
                       )}
                       <Button
@@ -774,42 +754,31 @@ export function CartaoComprarDialog({
               </div>
             </ScrollArea>
 
-            {modo === 'quantidade' ? (
-              <div
-                className={cn(
-                  'text-xs font-medium',
-                  totalCompradoAtual > Math.round(quantidadeTotal)
-                    ? 'text-amber-600'
-                    : semQuantidades
-                      ? 'text-destructive'
-                      : 'text-muted-foreground',
-                )}
-              >
-                Soma das quantidades: {formatQty(totalCompradoAtual)} {unidade}
-                {totalCompradoAtual > Math.round(quantidadeTotal) && (
-                  <span>
-                    {' '}
-                    (acima do total pedido de {formatQty(quantidadeTotal)} {unidade} — pode salvar)
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div
-                className={cn(
-                  'text-xs font-medium',
-                  acimaDoMaximo
-                    ? 'text-amber-600'
-                    : semPercentuais
-                      ? 'text-destructive'
-                      : 'text-muted-foreground',
-                )}
-              >
-                Soma dos percentuais: {formatPercent(totalPercentual)}%{' '}
-                {acimaDoMaximo && (
-                  <span>(acima do máximo de {formatPercent(maxPercentual)}% — pode salvar)</span>
-                )}
-              </div>
-            )}
+            {/* Soma nas DUAS visões (0.0.317), com os avisos amarelos (não
+                trava): % acima do máximo e/ou kg acima do total pedido. */}
+            <div
+              className={cn(
+                'text-xs font-medium',
+                acimaDoMaximo || totalCompradoAtual > Math.round(quantidadeTotal)
+                  ? 'text-amber-600'
+                  : semPercentuais
+                    ? 'text-destructive'
+                    : 'text-muted-foreground',
+              )}
+            >
+              Soma dos percentuais: {formatPercent(totalPercentual)}%
+              {acimaDoMaximo && (
+                <span> (acima do máximo de {formatPercent(maxPercentual)}% — pode salvar)</span>
+              )}
+              {' · '}
+              Soma das quantidades: {formatQty(totalCompradoAtual)} {unidade}
+              {totalCompradoAtual > Math.round(quantidadeTotal) && (
+                <span>
+                  {' '}
+                  (acima do total pedido de {formatQty(quantidadeTotal)} {unidade} — pode salvar)
+                </span>
+              )}
+            </div>
           </>
         )}
 

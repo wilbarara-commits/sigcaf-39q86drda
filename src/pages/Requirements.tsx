@@ -929,6 +929,53 @@ export function Requirements() {
       {/* 7. Registro de Manutenção e Limpeza de Dados */}
       <SectionTitle>7. Registro de Manutenção & Higienização do Banco de Dados</SectionTitle>
       <div className="space-y-4">
+        {/* Release v0.0.317: cartão Comprar — percentual e quantidade acoplados */}
+        <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-primary border-primary/40 font-semibold">
+                Release v0.0.317
+              </Badge>
+              <span className="font-semibold text-foreground">
+                0.0.317: Compras — cartão Comprar: percentual e quantidade são duas visões da mesma
+                distribuição (redesenho do modo "Por quantidade")
+              </span>
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">
+              Consolidado (v0.0.317)
+            </span>
+            <span className="text-xs font-medium text-primary">Versão Vigente (v0.0.317)</span>
+          </div>
+
+          <p className="text-sm text-foreground/90 leading-relaxed">
+            <strong>
+              Redesenho do modo "Por quantidade" a pedido do usuário ("Volte a solução um passo
+              atrás"), verbatim: "O default por percentual, quando escolho por quantidade, os
+              percentuais são preservados e o campo de quantidade é aberto para edição, a edição dos
+              campos de quantidade altera automaticamente os campos de percentual, a distribuição
+              igualmente afeta as duas opções":
+            </strong>{' '}
+            o cartão volta a abrir em <strong>"Por percentual"</strong> (modo padrão). Ao escolher
+            "Por quantidade", os <strong>percentuais já definidos são preservados</strong> (não
+            zeram, não recalculam, não re-inventam) e o{' '}
+            <strong>campo de kg de cada fornecedor selecionado fica aberto para edição</strong>.
+            Percentual e quantidade passam a ser{' '}
+            <strong>duas colunas visíveis da mesma distribuição</strong>, acompanhando uma à outra
+            em tempo real: editar o kg atualiza o percentual da linha (qtd ÷ Total Pedido × 100) e
+            editar o percentual (no modo percentual) atualiza o kg derivado. "Distribuir igualmente"
+            deixou de ser um modo e virou uma <strong>ação</strong> disponível em qualquer modo,
+            atualizando percentuais (inteiros, máximo ÷ selecionados, sobra no último — 0.0.311) e
+            quantidades juntas. O topo em tempo real (Total Pedido / Total Comprado / % Comprado)
+            continua derivando dos kg reais (0.0.312). Mantido tudo o que já existe: gravação por
+            ciclo (<code>compra_distribuicao</code>) com quantidade, percentual e modo persistidos,
+            upsert sem duplicar, botão Cancelar, modo edição com badge âmbar e "Salvar alterações",
+            botão verde "Editar" com lápis na tabela e lápis por produto na seção de pedidos,
+            dropdown alfabético de fornecedores, checkbox de participação, lixeira, aviso amarelo
+            acima do máximo (não trava) e <code>compra_config</code> com máx editável (padrão 125%).
+            Consolidação Final (/consolidacao), /rotas e Separação (/caixas) não são afetadas.
+          </p>
+        </div>
+
         {/* Release v0.0.316: cartão Comprar — modo "Por quantidade" (kg por fornecedor) */}
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
@@ -944,7 +991,6 @@ export function Requirements() {
             <span className="text-xs font-medium text-muted-foreground">
               Consolidado (v0.0.316)
             </span>
-            <span className="text-xs font-medium text-primary">Versão Vigente (v0.0.316)</span>
           </div>
 
           <p className="text-sm text-foreground/90 leading-relaxed">
