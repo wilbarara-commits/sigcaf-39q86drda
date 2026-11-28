@@ -31,6 +31,7 @@ import {
 import { toast } from 'sonner'
 import {
   parseProductsInput,
+  formatMinimoCompra,
   type ProductCsvParseResult,
   type ParsedCsvProductRow,
 } from '@/lib/productCsvImporter'
@@ -153,12 +154,12 @@ export function ProductImportDialog({
 
   const handleDownloadModel = () => {
     const csvContent =
-      'nome,unidade\n' +
-      'Alface Crespa,kg\n' +
-      'Banana Prata,kg\n' +
-      'Feijão Carioca,kg\n' +
-      'Cenoura,kg\n' +
-      'Couve Manteiga,\n'
+      'nome,unidade,minimo_de_compra\n' +
+      'Alface Crespa,kg,1\n' +
+      'Banana Prata,kg,1\n' +
+      'Feijão Carioca,kg,2\n' +
+      'Cenoura,kg,5\n' +
+      'Couve Manteiga,,\n'
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
@@ -185,6 +186,7 @@ export function ProductImportDialog({
           const createData: Partial<ProdutoRecord> = {
             nome: r.nome,
             unidade: r.unidade,
+            minimo_de_compra: r.minimoCompra,
           }
           return {
             status: 'create' as const,
@@ -196,6 +198,7 @@ export function ProductImportDialog({
           // Colunas em branco não sobrescrevem os dados existentes
           const updateData: Partial<ProdutoRecord> = {}
           if (r.presentColumns.unidade) updateData.unidade = r.unidade
+          if (r.presentColumns.minimoCompra) updateData.minimo_de_compra = r.minimoCompra
 
           return {
             status: 'update' as const,
@@ -338,7 +341,7 @@ export function ProductImportDialog({
                       : 'Arraste seu arquivo CSV ou Excel aqui'}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Colunas aceitas: <strong>nome, unidade</strong>
+                    Colunas aceitas: <strong>nome, unidade, mínimo de compra</strong>
                   </p>
                 </div>
 
@@ -535,6 +538,7 @@ export function ProductImportDialog({
                     <th className="py-2.5 px-3 w-12 bg-muted font-semibold">#</th>
                     <th className="py-2.5 px-3 bg-muted font-semibold">Produto</th>
                     <th className="py-2.5 px-3 bg-muted font-semibold">Unidade</th>
+                    <th className="py-2.5 px-3 bg-muted font-semibold">Mín. Compra</th>
                     <th className="py-2.5 px-3 bg-muted font-semibold">Ação / Status</th>
                   </tr>
                 </thead>
@@ -612,6 +616,39 @@ export function ProductImportDialog({
                           )}
                         </td>
                         <td className="py-2 px-3">
+                          {isUpdate &&
+                          row.fieldChanges.some((fc) => fc.field === 'minimo_compra') ? (
+                            (() => {
+                              const mChange = row.fieldChanges.find(
+                                (fc) => fc.field === 'minimo_compra',
+                              )!
+                              return (
+                                <div className="flex items-center gap-1">
+                                  <span className="line-through text-muted-foreground text-[10px]">
+                                    {mChange.oldValue}
+                                  </span>
+                                  <ArrowRight className="h-2.5 w-2.5 text-blue-600 dark:text-blue-400" />
+                                  <Badge
+                                    variant="secondary"
+                                    className="text-[10px] font-semibold bg-blue-100/80 dark:bg-blue-900/40 text-blue-900 dark:text-blue-200 border-blue-300 dark:border-blue-700"
+                                  >
+                                    {mChange.newValue}
+                                  </Badge>
+                                </div>
+                              )
+                            })()
+                          ) : (
+                            <>
+                              {formatMinimoCompra(row.minimoCompra)}
+                              {!row.presentColumns.minimoCompra && isCreate && (
+                                <span className="text-[9px] text-muted-foreground block italic">
+                                  (default)
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </td>
+                        <td className="py-2 px-3">
                           {/* PRODUTO NOVO COM DEFAULTS */}
                           {isCreate && (
                             <div className="space-y-0.5">
@@ -677,7 +714,7 @@ export function ProductImportDialog({
                   })}
                   {displayRows.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="py-8 text-center text-muted-foreground text-xs">
+                      <td colSpan={5} className="py-8 text-center text-muted-foreground text-xs">
                         Nenhuma linha encontrada neste filtro.
                       </td>
                     </tr>

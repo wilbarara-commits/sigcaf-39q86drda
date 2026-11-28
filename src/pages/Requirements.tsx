@@ -929,6 +929,52 @@ export function Requirements() {
       {/* 7. Registro de Manutenção e Limpeza de Dados */}
       <SectionTitle>7. Registro de Manutenção & Higienização do Banco de Dados</SectionTitle>
       <div className="space-y-4">
+        {/* Release v0.0.318: mínimo de compra por produto — default 1, listagem, edição, importação e exportação CSV */}
+        <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-primary border-primary/40 font-semibold">
+                Release v0.0.318
+              </Badge>
+              <span className="font-semibold text-foreground">
+                0.0.318: Produtos — mínimo de compra por produto (default 1): coluna na listagem,
+                edição no produto, importação e exportação CSV
+              </span>
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">
+              Consolidado (v0.0.318)
+            </span>
+            <span className="text-xs font-medium text-primary">Versão Vigente (v0.0.318)</span>
+          </div>
+
+          <p className="text-sm text-foreground/90 leading-relaxed">
+            <strong>
+              Mínimo de compra por produto (em unidades), a pedido do usuário, verbatim: "O mínimo
+              de compra por produto default é 1 kg. Mostre este valor na listagem do catálogo de
+              produtos, logo a direita de Unidade. Permita também editar este valor na edição do
+              produto e na importação do CSV após a unidade. Crie a exportação CSV para os
+              produtos":
+            </strong>{' '}
+            o catálogo de produtos (/produtos) ganha a coluna{' '}
+            <strong>"Mín. Compra" logo à direita de "Unidade"</strong>, exibindo o valor do produto
+            em formato pt-BR — <strong>default 1</strong> quando o produto não tem valor gravado
+            (vazio, zero ou inválido). No <strong>cadastramento/edição do produto</strong>, o campo
+            "Mínimo de Compra (unidades)" grava{' '}
+            <strong>1 quando vem vazio, zero ou inválido</strong>
+            (números decimais aceitos, com vírgula pt-BR). Na <strong>importação CSV/Excel</strong>,
+            a coluna <strong>minimo_de_compra vem logo após "unidade"</strong>: no produto novo, a
+            linha preenchida é gravada e a em branco usa o default 1; no produto existente, apenas
+            colunas presentes/preenchidas são atualizadas (sem a coluna ou em branco,{' '}
+            <strong>mantém o valor existente</strong>). Novo botão <strong>"Exportar CSV"</strong>{' '}
+            na listagem exporta o catálogo (respeitando busca e filtro de disponibilidade) com as
+            mesmas colunas da importação — <code>nome;unidade;minimo_de_compra</code>, separador
+            ponto-e-vírgula, BOM UTF-8 e números pt-BR (vírgula decimal) — pronto para reimportar. O
+            campo já existia no banco desde a 0.0.317 (migration 0153); nesta release ele é exposto
+            na interface. Consolidação Final (/consolidacao), Compras (/consolidacao-simples),
+            /rotas e Separação (/caixas) não são afetadas.
+          </p>
+        </div>
+
         {/* Release v0.0.317: cartão Comprar — percentual e quantidade acoplados */}
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">

@@ -28,6 +28,7 @@ import type {
   ChamadaItemRecord,
   EntregaRegistroRecord,
 } from '@/lib/types'
+import { DEFAULT_MINIMO_DE_COMPRA } from '@/lib/types'
 import { configuracoesService } from '@/services/configuracoes'
 import { chamadasService } from '@/services/chamadas'
 import { produtosService } from '@/services/produtos'
@@ -398,9 +399,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         stock: p.estoque !== undefined ? Number(p.estoque) : undefined,
         price: p.preco_unitario !== undefined ? Number(p.preco_unitario) : undefined,
         minimoDeCompra:
-          p.minimo_de_compra !== undefined && p.minimo_de_compra !== null
+          p.minimo_de_compra !== undefined &&
+          p.minimo_de_compra !== null &&
+          Number(p.minimo_de_compra) > 0
             ? Number(p.minimo_de_compra)
-            : null,
+            : DEFAULT_MINIMO_DE_COMPRA,
       }))
       setProducts(mappedProds)
 
@@ -1028,9 +1031,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
             price:
               p.preco_unitario !== undefined ? Number(p.preco_unitario) : copy[existingIdx].price,
             minimoDeCompra:
-              p.minimo_de_compra !== undefined && p.minimo_de_compra !== null
+              p.minimo_de_compra !== undefined &&
+              p.minimo_de_compra !== null &&
+              Number(p.minimo_de_compra) > 0
                 ? Number(p.minimo_de_compra)
-                : null,
+                : DEFAULT_MINIMO_DE_COMPRA,
           }
           return copy
         }
@@ -1043,9 +1048,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           stock: p.estoque !== undefined ? Number(p.estoque) : undefined,
           price: p.preco_unitario !== undefined ? Number(p.preco_unitario) : undefined,
           minimoDeCompra:
-            p.minimo_de_compra !== undefined && p.minimo_de_compra !== null
+            p.minimo_de_compra !== undefined &&
+            p.minimo_de_compra !== null &&
+            Number(p.minimo_de_compra) > 0
               ? Number(p.minimo_de_compra)
-              : null,
+              : DEFAULT_MINIMO_DE_COMPRA,
         }
         return [...prev, item]
       })

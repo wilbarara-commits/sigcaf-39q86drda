@@ -19,12 +19,14 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog'
-import { Search, Plus, Loader2, FileSpreadsheet } from 'lucide-react'
+import { Search, Plus, Loader2, FileSpreadsheet, Download } from 'lucide-react'
 import { toast } from 'sonner'
 import { useState } from 'react'
 import { Label } from '@/components/ui/label'
 import { produtosService } from '@/services/produtos'
-import { DEFAULT_PRODUCT_UNIT } from '@/lib/productCsvImporter'
+import { DEFAULT_PRODUCT_UNIT, formatMinimoCompra } from '@/lib/productCsvImporter'
+import { parsePtBrNumber } from '@/lib/numberParser'
+import { DEFAULT_MINIMO_DE_COMPRA } from '@/lib/types'
 import { ProductImportDialog } from '@/components/ProductImportDialog'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -55,7 +57,7 @@ export default function Products() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [newNome, setNewNome] = useState('')
   const [newUnidade, setNewUnidade] = useState(DEFAULT_PRODUCT_UNIT)
-  const [newMinimo, setNewMinimo] = useState('')
+  const [newMinimo, setNewMinimo] = useState(String(DEFAULT_MINIMO_DE_COMPRA))
   const [newDisponibilidade, setNewDisponibilidade] = useState<DisponibilidadeProduto>('normal')
 
   const filteredProducts = products.filter((p) => {
@@ -104,6 +106,11 @@ export default function Products() {
   const handleOpenEdit = (p: any) => {
     setEditingProduct(p)
     setEditUnidade(p.unit || DEFAULT_PRODUCT_UNIT)
+    setEditMinimo(
+      p.minimoDeCompra !== undefined && p.minimoDeCompra !== null && Number(p.minimoDeCompra) > 0
+        ? formatMinimoCompra(p.minimoDeCompra)
+        : String(DEFAULT_MINIMO_DE_COMPRA),
+    )
     const rawDisp = p.disponibilidade === 'abundancia' ? 'abundante' : p.disponibilidade || 'normal'
     setEditDisponibilidade(rawDisp as DisponibilidadeProduto)
     setEditDialogOpen(true)
@@ -112,8 +119,44 @@ export default function Products() {
   const handleOpenCreate = () => {
     setNewNome('')
     setNewUnidade(DEFAULT_PRODUCT_UNIT)
+    setNewMinimo(String(DEFAULT_MINIMO_DE_COMPRA))
     setNewDisponibilidade('normal')
     setCreateDialogOpen(true)
+  }
+
+  /**
+   * Interpreta o mínimo de compra digitado (aceita vírgula decimal pt-BR).
+   * Vazio, inválido ou <= 0 volta para o default 1.
+   */
+  const interpretarMinimo = (raw: string): number => {
+    if (!raw || !raw.trim()) return DEFAULT_MINIMO_DE_COMPRA
+    const parsed = parsePtBrNumber(raw.trim())
+    if (!parsed.isValid || !isFinite(parsed.value) || parsed.value <= 0) {
+      return DEFAULT_MINIMO_DE_COMPRA
+    }
+    return parsed.value
+  }
+
+  const handleExportCsv = () => {
+    const escapeCsv = (value: string): string =>
+      /[";\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+
+    const header = 'nome;unidade;minimo_de_compra'
+    const lines = filteredProducts.map((p) =>
+      [escapeCsv(p.name), escapeCsv(p.unit || ''), formatMinimoCompra(p.minimoDeCompra)].join(';'),
+    )
+    const csvContent = [header, ...lines].join('\n')
+
+    const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', 'produtos.csv')
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    toast.success(`${filteredProducts.length} produto(s) exportado(s) para CSV.`)
   }
 
   const handleSaveProductConfig = async () => {
@@ -126,6 +169,7 @@ export default function Products() {
       await produtosService.update(editingProduct.id, {
         unidade: trimmedUnidade,
         disponibilidade: editDisponibilidade,
+        minimo_de_compra: interpretarMinimo(editMinimo),
       })
       toast.success(`Produto "${editingProduct.name}" atualizado com sucesso!`)
       setEditDialogOpen(false)
@@ -151,6 +195,7 @@ export default function Products() {
         nome: trimmedNome,
         unidade: newUnidade.trim() || DEFAULT_PRODUCT_UNIT,
         disponibilidade: newDisponibilidade,
+        minimo_de_compra: interpretarMinimo(newMinimo),
       })
       toast.success(`Produto "${trimmedNome}" cadastrado com sucesso!`)
       setCreateDialogOpen(false)
@@ -177,6 +222,10 @@ export default function Products() {
             <Button variant="outline" onClick={() => setImportDialogOpen(true)} className="gap-1.5">
               <FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               Importar CSV
+            </Button>
+            <Button variant="outline" onClick={handleExportCsv} className="gap-1.5">
+              <Download className="h-4 w-4" />
+              Exportar CSV
             </Button>
             <Button onClick={handleOpenCreate}>
               <Plus className="mr-2 h-4 w-4" /> Novo Produto
@@ -223,6 +272,7 @@ export default function Products() {
                 <TableRow>
                   <TableHead>Produto</TableHead>
                   <TableHead>Unidade</TableHead>
+                  <TableHead>Mín. Compra</TableHead>
                   <TableHead>Disponibilidade</TableHead>
                   {isAdmin && <TableHead className="text-right">Ação</TableHead>}
                 </TableRow>
@@ -250,6 +300,7 @@ export default function Products() {
                         <span>{product.name}</span>
                       </TableCell>
                       <TableCell>{product.unit}</TableCell>
+                      <TableCell>{formatMinimoCompra(product.minimoDeCompra)}</TableCell>
                       <TableCell>{getDisponibilidadeBadge(product.disponibilidade)}</TableCell>
                       {isAdmin && (
                         <TableCell className="text-right">
@@ -293,6 +344,24 @@ export default function Products() {
                 placeholder="Ex: kg, Dúzia, dz, Maço..."
                 className="w-full h-9"
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-minimo" className="text-sm font-semibold">
+                Mínimo de Compra (unidades)
+              </Label>
+              <Input
+                id="edit-minimo"
+                type="text"
+                inputMode="decimal"
+                value={editMinimo}
+                onChange={(e) => setEditMinimo(e.target.value)}
+                placeholder="Ex: 1"
+                className="w-full h-9"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Vazio ou zero volta para o default de 1.
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -382,6 +451,24 @@ export default function Products() {
                 placeholder="Ex: kg, Dúzia..."
                 className="w-full h-9"
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="new-minimo" className="text-sm font-semibold">
+                Mínimo de Compra (unidades)
+              </Label>
+              <Input
+                id="new-minimo"
+                type="text"
+                inputMode="decimal"
+                value={newMinimo}
+                onChange={(e) => setNewMinimo(e.target.value)}
+                placeholder="Ex: 1"
+                className="w-full h-9"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Vazio ou zero volta para o default de 1.
+              </p>
             </div>
 
             <div className="space-y-2">

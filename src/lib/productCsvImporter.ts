@@ -30,7 +30,7 @@ export function areCategoriesEqual(catA?: string | null, catB?: string | null): 
  * Formata o mínimo de compra em pt-BR (ex.: "1", "2,5"), com default 1 quando vazio.
  */
 export function formatMinimoCompra(valor: number | null | undefined): string {
-  const n = valor === null || valor === undefined ? DEFAULT_MINIMO_DE_COMPRA : Number(valor)
+  let n = valor === null || valor === undefined ? DEFAULT_MINIMO_DE_COMPRA : Number(valor)
   if (!isFinite(n) || n <= 0) n = DEFAULT_MINIMO_DE_COMPRA
   return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(n)
 }
