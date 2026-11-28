@@ -929,6 +929,50 @@ export function Requirements() {
       {/* 7. Registro de Manutenção e Limpeza de Dados */}
       <SectionTitle>7. Registro de Manutenção & Higienização do Banco de Dados</SectionTitle>
       <div className="space-y-4">
+        {/* Release v0.0.322: parcelas por fornecedor arredondadas ao módulo do mínimo de compra */}
+        <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-primary border-primary/40 font-semibold">
+                Release v0.0.322
+              </Badge>
+              <span className="font-semibold text-foreground">
+                0.0.322: Compras — parcelas dos fornecedores também arredondadas PARA CIMA ao
+                múltiplo do mínimo de compra
+              </span>
+            </div>
+            <span className="text-xs font-medium text-muted-foreground">
+              Consolidado (v0.0.322)
+            </span>
+            <span className="text-xs font-medium text-primary">Versão Vigente (v0.0.322)</span>
+          </div>
+
+          <p className="text-sm text-foreground/90 leading-relaxed">
+            <strong>
+              As parcelas compradas dos fornecedores também são arredondadas para os módulos de
+              compra, verbatim do usuário: "As parcelas compradas dos fornecedores também devem ser
+              arredondadas para os módulos de compra":
+            </strong>{' '}
+            no cartão "Comprar" da Consolidação para Compras (/consolidacao-simples), além da
+            quantidade base (0.0.319), <strong>cada kg distribuído a um fornecedor</strong> é
+            arredondado <strong>PARA CIMA ao próximo múltiplo do mínimo de compra</strong> do
+            produto — parcela de 30 kg com mínimo 20 →<strong> 40</strong>; 12 → 20; 0 fica 0. O
+            arredondamento vale em <strong>TODAS as origens de kg do cartão</strong>: Distribuir
+            igualmente, edição de percentual (kg derivado em tempo real), modo "Por quantidade" (kg
+            digitado) e reabertura de compra gravada (kg carregado e kg recalculado de linha legada
+            sem percentual). Quando alguma parcela é efetivamente elevada ao módulo, o topo do
+            cartão mostra a nota <strong>"(parcelas arredondadas ao múltiplo de 20)"</strong> junto
+            ao Total Comprado — discreta, sem poluir. <strong>Total Comprado</strong> (soma dos kg
+            das linhas) e <strong>% Comprado</strong> (÷ base arredondada) continuam em tempo real e
+            coerentes com as parcelas arredondadas. Mínimo <strong>default 1</strong> (ou vazio) não
+            altera nada além do inteiro — <strong>sem nota</strong>. A soma das parcelas pode subir
+            acima da base (cada parcela sobe): o aviso amarelo existente cobre e o salvar não trava.
+            Preservado tudo da 0.0.317/0.0.319: salvar por cima (upsert), Cancelar, aviso amarelo
+            acima do máximo, dropdown alfabético, checkbox e lixeira. <strong>Não altera</strong>{' '}
+            Consolidação Final (/consolidacao), /rotas nem Separação (/caixas).
+          </p>
+        </div>
+
         {/* Release v0.0.319: mínimo de compra aplicado no cartão Comprar — arredondamento ao múltiplo */}
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">

@@ -72,8 +72,11 @@ import { cn } from '@/lib/utils'
  * percentual, edição de kg e Distribuir igualmente). A soma das parcelas pode
  * exceder a base arredondada (cada parcela sobe): aceitável, o aviso amarelo
  * existente cobre e o salvar não trava. Mínimo 1 (default) mantém a parcela
- * inteira simples de antes.
+ * inteira simples de antes. Quando alguma parcela é efetivamente elevada ao
+ * módulo (mínimo > 1), o cartão mostra a nota "(parcelas arredondadas ao
+ * múltiplo de N)" junto ao Total Comprado.
  */
+const NOTA_PARCELA_ARREDONDADA = 'arredondadas ao múltiplo de'
 
 type ModoDistribuicao = 'igual' | 'percentual' | 'quantidade'
 
@@ -132,6 +135,27 @@ function dividirInteiro(total: number, n: number): number[] {
 function derivarPercentualDaQuantidade(qtd: number, quantidadeTotal: number): number {
   if (qtd <= 0 || quantidadeTotal <= 0) return 0
   return Math.round((qtd / quantidadeTotal) * 10000) / 100
+}
+
+/**
+ * ARREDONDAMENTO DE PARCELA (0.0.321): há alguma parcela de fornecedor que foi
+ * ELEVADA pela regra do módulo do mínimo de compra? (parcela > kg inteiro
+ * simples derivado do percentual) — controla a nota exibida no topo do cartão.
+ * Mínimo ≤ 1 nunca eleva: sem nota.
+ */
+const temParcelaArredondada = (
+  percentuaisList: Record<string, string>,
+  selecionadosSet: Set<string>,
+  base: number,
+  minimo: number,
+): boolean => {
+  for (const id of selecionadosSet) {
+    const kgSimples = calcularQuantidadeKg(percentuaisList[id], base)
+    if (kgSimples > 0 && kgSimples !== arredondarParcelaAteMultiploMinimo(kgSimples, minimo)) {
+      return true
+    }
+  }
+  return false
 }
 
 /**
@@ -259,9 +283,15 @@ export function CartaoComprarDialog({
       // é qtd ÷ QUANTIDADE A COMPRAR × 100 (e o kg recalculado bate exato).
       // Quantidades em kg por fornecedor — fonte da verdade no modo
       // "Por quantidade": reabrir a compra carrega os kg digitados.
+      // ARREDONDAMENTO DE PARCELA (0.0.321): mesmo o kg vindo da linha gravada
+      // (compra de versão anterior, ou linha legada sem percentual) passa pela
+      // regra do módulo do mínimo de compra — PARACIMA ao múltiplo, igual aos
+      // demais caminhos que geram kg no cartão.
       const qtds: Record<string, string> = {}
       for (const d of dists) {
-        qtds[d.fornecedor_id] = formatQty(d.quantidade)
+        qtds[d.fornecedor_id] = formatQty(
+          arredondarParcelaAteMultiploMinimo(d.quantidade, minimoDeCompra),
+        )
       }
       setQuantidades(qtds)
       const modos = new Set(dists.map((d) => d.modo))
@@ -353,6 +383,13 @@ export function CartaoComprarDialog({
     [selecionados, calcularQuantidade],
   )
   const pctCompradoAtual = quantidadeBase > 0 ? (totalCompradoAtual / quantidadeBase) * 100 : 0
+
+  // Nota do arredondamento de PARCELA (0.0.321): visível quando alguma parcela
+  // de fornecedor foi elevada ao módulo do mínimo de compra (mínimo > 1).
+  const parcelasArredondadas = useMemo(
+    () => temParcelaArredondada(percentuais, selecionados, quantidadeBase, minimoDeCompra),
+    [percentuais, selecionados, quantidadeBase, minimoDeCompra],
+  )
 
   // Soma acima do máximo = AVISO (não bloqueia): salvar continua permitido.
   const acimaDoMaximo = totalPercentual > maxPercentual
@@ -671,6 +708,12 @@ export function CartaoComprarDialog({
                   {formatQty(totalCompradoAtual)}
                 </span>{' '}
                 {unidade}
+                {parcelasArredondadas && (
+                  <span className="text-xs text-muted-foreground">
+                    {' '}
+                    (parcelas {NOTA_PARCELA_ARREDONDADA} {formatQty(Math.max(minimoDeCompra, 1))})
+                  </span>
+                )}
               </span>
               <span>
                 % Comprado:{' '}
